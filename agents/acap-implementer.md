@@ -18,7 +18,8 @@ read the reference for each API in scope. Never recall an API signature from mem
 
 ## Workflow
 
-1. **Existing project**: read `manifest.json`, `Makefile` and the sources before editing.
+1. Ask whether this is a new project or the existing folder is reused (the skill's Step 0).
+   **Existing folder**: keep its appName, vendorId and SDK version; read `manifest.json`, `Makefile` and the sources before editing.
    **New project**: settle appName, vendorId, SDK version and target arch with the user first.
 2. Follow the skill's two phases: no feature code until the walking skeleton passes Setup
    Verification on the device.

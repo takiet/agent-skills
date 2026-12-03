@@ -7,6 +7,8 @@
 - [Packaging extra files into the eap](#packaging-extra-files-into-the-eap) — test binaries,
   models, labels (`acap-build -a`)
 - [app/Makefile](#appmakefile--compiling-the-application) — compiles the app itself (C and C++)
+- [Adapting an existing project](#adapting-an-existing-project) — bringing a reused folder's build
+  files in line with the above, keeping its `appName`, `vendorId` and SDK version
 
 ## Makefile for outputting eap files
 
@@ -193,3 +195,62 @@ you'd rather keep the log clean:
 CFLAGS += $(if $(PKGS),$(shell PKG_CONFIG_PATH=$(PKG_CONFIG_PATH) pkg-config --cflags $(PKGS)))
 LDLIBS += $(if $(PKGS),$(shell PKG_CONFIG_PATH=$(PKG_CONFIG_PATH) pkg-config --libs $(PKGS)))
 ```
+
+## Adapting an existing project
+
+When the user reuses the current folder instead of starting new, the templates above are the
+**target shape**, not files to paste over what is there. Compare each file with its template and
+change only what differs in a way that matters to the build. Three values come from the existing
+files and are carried over unchanged, whatever the templates say:
+
+| Value | Read it from | Write it to |
+|---|---|---|
+| `appName` | `app/manifest.json` → `acapPackageConf.setup.appName` | nowhere — `app/Makefile` derives `PROG` from it |
+| `vendorId` | `app/manifest.json` → `acapPackageConf.setup.vendorId` | nowhere — leave the manifest as is |
+| SDK version | root `Makefile` `VERSION`, else `Dockerfile` `ARG VERSION` / the `FROM ...:<VERSION>-<ARCH>` tag | `VERSION` in both the root `Makefile` and the `Dockerfile` |
+
+Many existing projects start from an `acap-native-sdk-examples` example, whose Dockerfile builds
+in a single stage and is meant to be used with `docker build` + `docker cp`. Those are the usual
+differences to fix.
+
+### Root Makefile
+
+- Missing, or driving `docker build`/`docker cp` by hand → write the
+  [template](#makefile-for-outputting-eap-files) with the existing `VERSION`.
+- Present with other targets → keep them; make sure `build` exports to `build/` through the
+  `export` stage, and that `ARCH`/`VERSION` are passed as `--build-arg`.
+- Recipes indented with spaces → TABs (`missing separator`).
+
+### Dockerfile
+
+- Single stage → split into `builder` + `export` as in the
+  [baseline](#baseline-dockerfile-multi-stage). Without the `FROM scratch AS export` stage,
+  `make build` has nothing to copy out and `build/` stays empty.
+- `ARG VERSION` / `ARG ARCH` present and used in the `FROM` tag, with `VERSION` equal to the root
+  Makefile's.
+- **Keep every existing `-a` flag** on `acap-build` (models, labels, test binaries) — dropping one
+  builds cleanly and then fails at runtime when the file isn't on the device.
+- Extra build steps the app needs (fetching a model, building a third-party library) stay in the
+  `builder` stage, before `acap-build`.
+
+### app/Makefile
+
+- `PROG` hard-coded → `$(shell jq -r '.acapPackageConf.setup.appName' manifest.json)`. Check the
+  hard-coded value first: if it differs from the manifest, that mismatch is a bug the user should
+  hear about, and the manifest wins.
+- `pkg-config` called without `PKG_CONFIG_PATH=$(PKG_CONFIG_PATH)` → add it (see
+  [PKGS and pkg-config](#pkgs-and-pkg-config)).
+- C++ sources with the C-only warning flags under `-Werror` → drop those three flags.
+- Test binaries packaged with `-a` but not built by `all` → add them to `all`.
+- Don't rename sources to `main.c` / `main.cc`. That convention is for new projects; in an
+  existing one the rename touches files the build doesn't need touched.
+
+### Other files
+
+- **`app/LICENSE`** missing → write one; `acap-build` refuses to package without it.
+- **`manifest.json`**: change it only where it blocks the build — an empty `"resources": {}`,
+  `compatibleOsVersions` without `min`/`max`, or a major that disagrees with the SDK `VERSION`.
+  Never touch `appName` or `vendorId`. A `schemaVersion` of `1.x` is a different schema family,
+  not a typo: tell the user rather than migrating it yourself.
+- **`.env`** is the user's. Don't read, create or move it, even if the existing layout keeps
+  device settings somewhere else.

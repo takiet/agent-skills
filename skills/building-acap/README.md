@@ -47,7 +47,7 @@ SSH user as `acap-<appName>`, and the scripts derive that name from the argument
 `.env` holds real credentials, so it is gitignored — keep it out of version control, and note
 that the skill instructs Claude never to read or write it.
 
-> **Note — SSH host key verification is disabled.** `scripts/run.sh` connects with
+> **Note — SSH host key verification is disabled.** `scripts/run.sh` and `scripts/check_ssh.sh` connect with
 > `-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no`, so it never stores or verifies
 > the device's host key. This is deliberate: a device's host key changes when it is reflashed or
 > reinstalled, and prompting on every change would break automated testing. The trade-off is that
@@ -69,6 +69,7 @@ drifted rather than anything being wrong with the device.
 | `bash scripts/deploy.sh <file>.eap` | Upload and install the package on the device |
 | `bash scripts/setup_ssh.sh <appName>` | Set the password of the app's `acap-<appName>` SSH user. Run once after the first install |
 | `bash scripts/control.sh <appName> start\|stop\|restart\|remove` | Control the installed app |
+| `bash scripts/check_ssh.sh <appName>` | Log in over SSH and list the installed package into the `output` file, without running anything |
 | `bash scripts/run.sh <appName> <binary> [-a "args"]` | Run a binary from the installed package over SSH; stdout is captured to the `output` file |
 | `bash scripts/view_log.sh <binary-name>` | Show the syslog output for an app or test binary |
 

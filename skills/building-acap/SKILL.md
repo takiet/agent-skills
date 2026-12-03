@@ -36,7 +36,9 @@ logs `"Hello World"` and drive it through the pipeline: build → package `.eap`
 skeleton registers the app on the device, which is what lets you run test binaries from the
 installed package over SSH (`run.sh`) during Phase 2. So this step both proves the environment end-to-end and makes it
 ready for iterative development. Follow [Set up a project](#set-up-a-project) and check every box
-in [Setup Verification](#setup-verification).
+in [Setup Verification](#setup-verification). It starts by asking whether this is a **new
+project** or the **existing folder** is reused — for an existing folder the app's own code stands
+in for the Hello World app, and only the build files are brought in line.
 
 **Phase 2 — Feature implementation.** Only once the skeleton is verified, implement features
 incrementally against a known-good environment. Follow [Building Process](#building-process).
@@ -70,6 +72,11 @@ points somewhere else:
   - Arguments:
     - `appName`
     - `start|stop|restart|remove`
+- **`scripts/check_ssh.sh`** -- Log in over SSH as `acap-<appName>` and list the installed package
+  directory into the `output` file, without running any binary. Used for the existing-folder SSH
+  check, where the app's own binary doesn't exit.
+  - Arguments:
+    - `appName`
 - **`scripts/run.sh`** -- Run a test binary that's packaged into the installed app, over SSH; the output is saved to the `output` file in text or binary dependent on it. Build and install the eap first (`make build` + `deploy.sh`); this script only runs.
   - Arguments:
     - `appName` (the installed app that packages the test binary)
@@ -97,19 +104,31 @@ These cost real time and none of them announce themselves clearly:
 ## Set up a project
 
 **Phase 1 — the walking skeleton.** Complete this and pass Setup Verification before writing any
-feature code (see [Workflow](#workflow-skeleton-first-then-features)). It starts by fixing
-`appName` and `vendorId`.
+feature code (see [Workflow](#workflow-skeleton-first-then-features)).
 
-Two values are chosen here and then never change. Settle both before generating any file — each is
-free to pick now and expensive to revise once the app is installed:
+### Step 0 — New project, or reuse the current folder?
+
+**Ask the user this first, before reading or generating anything else.** The two answers take
+different paths, and the main difference is where `appName` and the SDK version come from:
+
+| Choice | `appName` / `vendorId` / SDK version | What you do to the folder | Then |
+|---|---|---|---|
+| **New project** | Asked from the user | Generate everything from the templates | [New project](#new-project) |
+| **Reuse the existing folder** (cwd) | **Kept as they are** in the existing files — never asked, never changed | Inspect, then adapt only the build files to [references/setup.md](references/setup.md) | [Existing folder](#existing-folder) |
+
+Both paths end in the same device check: [Install and verify on the device](#install-and-verify-on-the-device).
+
+Two values are fixed here and then never change. Each is free to pick for a new project and
+expensive to revise once the app is installed — which is also why the existing path must keep them:
 
 | Value | Where it lands | Cost of changing it later |
 |---|---|---|
 | `appName` | `manifest.json`, the built binary, `/usr/local/packages/<appName>/`, and the SSH user `acap-<appName>` — but *not* any source filename | A full reinstall: the old app's SSH user is stranded on the device and `bash scripts/setup_ssh.sh <appName>` has to run again |
 | `vendorId` | `manifest.json` | Overwrite-install of the same `appName` stops with `Error: 27` |
 
-Ask the user for `appName` if they haven't given one. ASCII letters, digits and underscore `_` only.
+### New project
 
+- Ask the user for `appName` if they haven't given one. ASCII letters, digits and underscore `_` only.
 - Ask the user for the target **ACAP SDK version** (e.g. `12.11.0`). It feeds two places: the
   build `VERSION` (Makefile/Dockerfile) and the manifest `compatibleOsVersions` (its major).
 - Generate a minimal manifest.json unless the manifest file exists, asking the user which ACAP libraries it will use among vdo, storage, and overlay. Use the known-good minimal template in [Manifest file](#manifest-file-manifestjson) (`schemaVersion` 2.1.0, `vendorId`, and `compatibleOsVersions` with `min`/`max` set to the SDK major) so the first build isn't blocked by manifest defaults.
@@ -126,21 +145,66 @@ Ask the user for `appName` if they haven't given one. ASCII letters, digits and 
   syslog(LOG_INFO, "Hello World");   // read by view_log.sh
   printf("Hello World\n");           // captured into `output` by run.sh
   ```
+- Continue with [Install and verify on the device](#install-and-verify-on-the-device), using
+  `<appName>` as the SSH check binary.
+
+### Existing folder
+
+The app's own code is the skeleton here: you prove the toolchain on what already exists, without
+writing a Hello World over it. The job is to make the **build files** match
+[references/setup.md](references/setup.md) and nothing more.
+
+1. **Read the identity values from the files — don't ask for them.**
+   - `appName` and `vendorId`: `acapPackageConf.setup` in `app/manifest.json`.
+   - SDK version: `VERSION` in the existing root `Makefile` / `ARG VERSION` in the `Dockerfile`
+     (`FROM ...acap-native-sdk:<VERSION>-<ARCH>`).
+   - Ask the user only when a value is genuinely missing (no manifest, no SDK version anywhere), or
+     when the sources disagree (Makefile and Dockerfile pin different versions, or the SDK major
+     doesn't match `compatibleOsVersions`) — and then ask which one to keep, not for a new value.
+   - No `manifest.json` at all means this is not an ACAP project yet. Tell the user and offer the
+     new-project path instead of inventing one.
+2. **Inspect the structure** and compare it with [Project Structure](#project-structure): where
+   the manifest and sources live, C or C++, which files the app needs at runtime (models, labels,
+   fonts), any test binaries, and the `PKGS` the sources actually include.
+3. **Adapt the build files** following
+   [references/setup.md — Adapting an existing project](references/setup.md#adapting-an-existing-project).
+   Keep the existing `appName`, `vendorId` and SDK `VERSION` exactly. Leave the sources and
+   `manifest.json` resource declarations alone unless the build fails on them. If the layout
+   itself differs (no `app/` directory, sources at the root), ask before moving files.
+4. **Tell the user what you changed**, file by file, in a few lines — they own this code.
+5. Build with `make build`. Fix only what blocks the build; if the failure is in the app's own
+   code rather than the build files, report it to the user instead of rewriting their code.
+6. Continue with [Install and verify on the device](#install-and-verify-on-the-device), taking the
+   existing-folder branch at the log and SSH steps.
+
+### Install and verify on the device
+
+Both paths finish here. The log and SSH steps differ by path, because an existing app's own
+binary usually runs a main loop and never returns — run over SSH, it would hang `run.sh` and
+compete with the instance the device already started.
+
 - Install the eap with `bash scripts/deploy.sh`. **Installing the app creates a dedicated SSH user
   for it on the device, named `acap-<appName>`** — this is exactly why the skeleton has to be
   installed before any SSH testing is possible, and why `appName` is fixed up front.
-- Start the app and confirm the log shows 'Hello World' using `bash scripts/view_log.sh`. This goes
-  over HTTP and needs no SSH yet, so it verifies the build/install/start path on its own.
+- Start the app and check its log using `bash scripts/view_log.sh <appName>`. This goes over HTTP
+  and needs no SSH yet, so it verifies the build/install/start path on its own.
+  - **New project**: the log shows 'Hello World'.
+  - **Existing folder**: the log shows the app's own startup lines, with no crash or restart loop.
   - If it fails, tell the user to look at `README` and check device access. If the issue is not
     device access, investigate what is wrong or missing based on the messages.
 - Set SSH password by using `bash scripts/setup_ssh.sh <appName>`. If some error happens, inform the user instead of investigating it. Just ask the user to confirm the contents of `.env` are correct — `DEVICE`, `WEB_USER`/`WEB_PASS`, `SSH_PASS`. DO NOT touch `.env`.
   - If the issue remains, ask the user to confirm on the device that the SSH user `acap-<appName>` was created. If not, ask the user make sure that **Developer Mode** is configured correctly.
-- Once SSH password is set successfully, verify SSH execution: run the installed binary over SSH
-  with `bash scripts/run.sh <appName> <appName>` and check that the `output` file contains
-  'Hello World'. When this passes, the project environment is ready for development and testing.
-  - An **empty `output` with exit status 0** means the binary ran but wrote nothing to stdout —
-    look for a `printf`, not for an SSH fault. Confirm it really ran by checking that
-    `bash scripts/view_log.sh <appName>` gained a fresh syslog line; if it did, SSH is fine.
+- Once SSH password is set successfully, verify SSH access. When this passes, the project
+  environment is ready for development and testing.
+  - **New project**: run the installed binary over SSH with `bash scripts/run.sh <appName> <appName>`
+    and check that the `output` file contains 'Hello World'.
+    - An **empty `output` with exit status 0** means the binary ran but wrote nothing to stdout —
+      look for a `printf`, not for an SSH fault. Confirm it really ran by checking that
+      `bash scripts/view_log.sh <appName>` gained a fresh syslog line; if it did, SSH is fine.
+  - **Existing folder**: run `bash scripts/check_ssh.sh <appName>` and check that the `output` file
+    lists the installed package, including the `<appName>` binary. This proves login as
+    `acap-<appName>` and the install location without running the app's binary; running a
+    binary over SSH is first exercised by the first test binary in Phase 2.
 
 ### Project Structure
 
@@ -175,8 +239,12 @@ is checked — an unchecked box means the environment, not your future feature, 
 
 - [ ] EAP file (.eap) generated by building the app successfully
 - [ ] Install the app successfully
-- [ ] Start the app successfully and see "Hello World" via `bash scripts/view_log.sh <appName>` (syslog)
-- [ ] Run the app's binary from the installed package over SSH (`bash scripts/run.sh <appName> <appName>`) and find "Hello World" in the `output` file (stdout)
+- [ ] Start the app successfully and see its log via `bash scripts/view_log.sh <appName>` (syslog) —
+      "Hello World" for a new project; the app's own startup lines, with no crash loop, for an existing folder
+- [ ] Verify SSH access — **new project**: run the app's binary from the installed package
+      (`bash scripts/run.sh <appName> <appName>`) and find "Hello World" in the `output` file (stdout);
+      **existing folder**: `bash scripts/check_ssh.sh <appName>` lists the installed package,
+      including the `<appName>` binary, in the `output` file
 
 ## Building Process
 
@@ -379,6 +447,7 @@ Each increment should be independently revertable:
 ## Red Flags
 
 - Writing feature code before a "Hello World" skeleton has been installed, started, and verified on the device (Phase 1 / Setup Verification skipped)
+- Changing `appName`, `vendorId` or the SDK version of an existing folder during setup, or asking the user for new ones
 - Read .env or .env.* files
 - Resolve authentication issue when accessing devices. (Just let the user to resolve it)
 - Deploy applications unless explicitly instructed to do so
