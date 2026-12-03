@@ -11,7 +11,7 @@ usage() {
   echo
   echo "<appName>      : the installed ACAP app that packages the test binary"
   echo "<test-binary>  : name of the test executable inside the installed package"
-  echo "-a <arguments> : optional; pass all arguments as a single quoted string, e.g. \"arg1 arg2\""
+  echo "-a <arguments> : optional; pass all arguments as a single quoted string, e.g. \"arg1 arg2\" or \"-n 10\""
   exit 1
 }
 
@@ -25,7 +25,9 @@ POSITIONAL=()
 while (( $# > 0 )); do
   case $1 in
     -a)
-      if [[ -z "$2" ]] || [[ "$2" =~ ^- ]]; then
+      # The value may itself start with "-" (e.g. -a "-n 10"): it is the
+      # test binary's own arguments, so take it as-is.
+      if (( $# < 2 )); then
         usage
       fi
       ARG=$2

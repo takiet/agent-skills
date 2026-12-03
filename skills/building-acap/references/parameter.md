@@ -109,3 +109,4 @@ Requires a running `GMainLoop`.
 ## Related
 
 - Persisting larger data / files → [storage.md](storage.md)
+- A custom settings page that edits these parameters from the browser → [web-ui.md](web-ui.md)
