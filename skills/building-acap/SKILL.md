@@ -21,6 +21,7 @@ Creating design docs with developers, planning the implementation, implementing,
 - Setup a project, including preparations of manifest.json, Dockerfile, and so on.
 - Building applications
   - Using ACAP SDK libraries (Edge Storage, Event, License Key, Overlay (Axoverlay2), Bounding Box, Parameter, Serial, Video Capture (VDO), Machine Learning (Larod), Device Data Hub)
+  - Adding a settings page (web UI) to the app
 - Deploying applications
 
 ## Workflow: skeleton first, then features
@@ -220,7 +221,9 @@ project-root/
     ├── main.c             <- holds main(); always this name (.cc for C++), never <appName>.c
     ├── <feature>.c        <- app-dependent: individual modules/features
     ├── test_<feature>.c   <- app-dependent: test binaries (needs acap-build -a)
-    └── models/            <- app-dependent: model + labels (needs acap-build -a)
+    ├── models/            <- app-dependent: model + labels (needs acap-build -a)
+    └── html/              <- app-dependent: settings page, served at /local/<appName>/
+                              (packaged automatically, no -a; see references/web-ui.md)
 ```
 
 The app-dependent entries arrive with the feature that needs them. `acap-build` packages only the
@@ -408,6 +411,7 @@ APIs below. The last column lists what each API requires in `manifest.json` — 
 | Serial Port | RS-232/422/485 | `references/serial.md` | `resources.linux.user.groups: ["admin"]` |
 | Device Data Hub | Pub/Sub messaging between apps | `references/ddh.md` | `resources.deviceDataHub {enabled, accessControlList}` |
 | License Key | Copy protection | `references/key.md` | `acapPackageConf.setup.copyProtection.method: "axis"` + `acapPackageConf.setup.appId` |
+| Settings page (Web UI) | App configuration screen at `/local/<appName>/`, static files in `app/html/`, built client-only with Next.js + React | `references/web-ui.md` | `acapPackageConf.configuration.settingPage: "index.html"` |
 
 > The full list of platform APIs (recording search/playback, PTZ, message broker, HIDRAW,
 > VAPIX access, bundled open-source libs) is at

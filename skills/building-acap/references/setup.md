@@ -67,8 +67,8 @@ The SDK image is amd64-only and runs under emulation; the cross-compiler still e
 
 ## Packaging extra files into the eap
 
-By default `acap-build ./` packages the application binary named in `manifest.json` and nothing
-else. Anything additional — **test binaries, model files, label files, fonts** — goes in with
+By default `acap-build ./` packages the application binary named in `manifest.json`, plus an
+`html/` folder if there is one (the settings page, see [web-ui.md](web-ui.md)), and nothing else. Anything additional — **test binaries, model files, label files, fonts** — goes in with
 the repeatable **`-a`** flag. It's the single answer to "how do I get this file onto the device",
 so reach for it rather than inventing a download step or copying files to `/tmp` by hand:
 
