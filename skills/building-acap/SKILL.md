@@ -73,6 +73,10 @@ points somewhere else:
 - **`scripts/deploy.sh`** -- Deploy the app (eap file) to the device
   - Arguments:
     - A eap filename (.eap)
+  - Exit: `0` installed, `1` usage / `.env` / file missing, `2` device unreachable, `3` HTTP
+    status not 200 (`401`/`403`: credentials — ask the user to check `.env`), `4` the device
+    refused the package with `Error: <code>` (e.g. `Error: 27`, below). Trust the exit status:
+    don't go on to start or SSH after a non-zero one.
 - **`scripts/setup_ssh.sh`** -- Set the password of the app's dedicated SSH user (`acap-<appName>`),
   so `run.sh` can log in. Run once after the first install.
   - Arguments:
