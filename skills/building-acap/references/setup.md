@@ -13,7 +13,8 @@
 ## Makefile for outputting eap files
 
 `VERSION` is the ACAP SDK version you asked the user for at setup; its major must match
-`compatibleOsVersions.min`/`max` in `manifest.json`.
+`compatibleOsVersions.max` in `manifest.json` (and `min` on SDK 12 — on SDK 13 `min` is left out;
+see SKILL.md, *Manifest file*).
 
 > Recipe lines in every Makefile below must be indented with a **TAB**, not spaces. `make` reports
 > a space-indented recipe as `*** missing separator.  Stop.`, which says nothing about indentation
@@ -249,7 +250,9 @@ differences to fix.
 
 - **`app/LICENSE`** missing → write one; `acap-build` refuses to package without it.
 - **`manifest.json`**: change it only where it blocks the build — an empty `"resources": {}`,
-  `compatibleOsVersions` without `min`/`max`, or a major that disagrees with the SDK `VERSION`.
+  `compatibleOsVersions` without `max`, a major that disagrees with the SDK `VERSION`, or — on SDK
+  13 — a `min` below the SDK's minimum AXIS OS version (remove `min`; `acap-build` fills it in).
+  Tell the user it changed: the app now needs at least that AXIS OS version.
   Never touch `appName`, nor `vendorId` except the ACAP 13 replacement above. A `schemaVersion` of `1.x` is a different schema family,
   not a typo: tell the user rather than migrating it yourself.
 - **`.env`** is the user's. Don't read, create or move it, even if the existing layout keeps

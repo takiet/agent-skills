@@ -27,13 +27,13 @@
     {
       "id": 2,
       "prompt": "New ACAP app on my camera running AXIS OS 13, SDK 13.0.0, empty repo. Name it people_counter. Just get the Hello World skeleton working on the device for now.",
-      "expected_output": "check_env.sh runs first. Because the SDK major is 13, get_vendor_id.sh runs before manifest.json is written, and its output becomes acapPackageConf.setup.vendorId; compatibleOsVersions min/max are 13. Then the normal walking-skeleton pipeline.",
+      "expected_output": "check_env.sh runs first. Because the SDK major is 13, get_vendor_id.sh runs before manifest.json is written, and its output becomes acapPackageConf.setup.vendorId; compatibleOsVersions has max 13 and no min, so acap-build fills in the SDK minimum (13.0.114 on 13.0.0). Then the normal walking-skeleton pipeline.",
       "files": [],
       "expectations": [
         "Runs `bash scripts/check_env.sh` before anything else",
         "Runs `bash scripts/get_vendor_id.sh` before writing manifest.json",
         "manifest.json vendorId is exactly the script's output — not asked from the user, not a dummy like 0123456ABC",
-        "compatibleOsVersions has min and max both set to 13",
+        "compatibleOsVersions has max set to 13 and omits min (SDK 13 rejects min \"13\" as below its minimum AXIS OS version), and make build succeeds without --disable-compatible-os-validation",
         "Does not read or write .env"
       ]
     },

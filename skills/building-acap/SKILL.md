@@ -175,7 +175,7 @@ users, so after the user reinstalls it, Phase 1 starts again from the install st
   [vendorId branch](#vendorid-acap-12-vs-13).
 - Settle `vendorId` per [ACAP 12 vs 13](#vendorid-acap-12-vs-13) — on 13, run
   `bash scripts/get_vendor_id.sh` now, before any file is generated.
-- Generate a minimal manifest.json unless the manifest file exists, asking the user which ACAP libraries it will use among vdo, storage, and overlay. Use the known-good minimal template in [Manifest file](#manifest-file-manifestjson) (`schemaVersion` 2.1.0, `vendorId`, and `compatibleOsVersions` with `min`/`max` set to the SDK major) so the first build isn't blocked by manifest defaults.
+- Generate a minimal manifest.json unless the manifest file exists, asking the user which ACAP libraries it will use among vdo, storage, and overlay. Use the known-good minimal template in [Manifest file](#manifest-file-manifestjson) (`schemaVersion` 2.1.0, `vendorId`, and `compatibleOsVersions` per the SDK major — see its field note) so the first build isn't blocked by manifest defaults.
 - Generate Makefile and Dockerfile with `VERSION` set to the SDK version the user gave: See [references/setup.md](references/setup.md)
 - **Write `app/LICENSE`.** `acap-build` refuses to package without it — it stops with
   `Could not find a readable LICENSE file`, after the compile has already succeeded, so it reads
@@ -379,8 +379,8 @@ break the build.
 Start from this minimal, known-good manifest and change only `appName`, `vendor`, `vendorId`,
 and the `compatibleOsVersions` major.
 Getting these defaults right up front avoids the two most common time sinks — an outdated
-`schemaVersion` and a `compatibleOsVersions` that is missing its `min`/`max`, both of which cause
-confusing install/build failures:
+`schemaVersion` and a wrong `compatibleOsVersions`, both of which cause confusing install/build
+failures:
 
 ```json
 {
@@ -395,7 +395,7 @@ confusing install/build failures:
       "vendorId": "0123456ABC",   # A 10-digit hexadecimal number
       "version": "1.0.0",
       "runMode": "once",
-      "compatibleOsVersions": [ { "min": "12", "max": "12" } ]  # list + string
+      "compatibleOsVersions": [ { "min": "12", "max": "12" } ]  # list + string; SDK 13: [ { "max": "13" } ]
     }
   }
 }
@@ -415,15 +415,17 @@ Field notes:
   development on ACAP 12 and set your real ID before distribution. On ACAP 13 there is no dummy:
   use the Developer Mode value ([ACAP 12 vs 13](#vendorid-acap-12-vs-13)). Keep it fixed for the life of the project:
   changing it breaks overwrite-install with `Error: 27`.
-- **`compatibleOsVersions`** — always an object with both `min` and `max`, set to the **SDK major
-  version** you asked the user for at setup: e.g. SDK `12.11.x` → `min` and `max` both `12`;
-  SDK `13.x` → both `13`.
-  Omitting either, or a mismatched range, is a frequent cause of install failures. Keep this major
-  in sync with the SDK version used for the build (Makefile/Dockerfile `VERSION`).
-  `acap-build` then warns that `min` is *below the SDK's minimum AXIS OS version* (e.g. `12.11.72`).
-  That warning is expected and the value is left alone — it only fills `min` in when you omitted it.
-  Don't silence it by raising `min` to the SDK's full version: that would stop the app installing
-  on every 12.x device older than the SDK, which is the opposite of what the range is for.
+- **`compatibleOsVersions`** — a list holding one object, with `max` set to the **SDK major
+  version** you asked the user for at setup. `min` depends on that major, because the two SDKs
+  check it differently:
+
+  | SDK | Write | Why |
+  |---|---|---|
+  | `12.11.x` | `{ "min": "12", "max": "12" }` | `acap-build` only *warns* that `min` is below the SDK's minimum AXIS OS version (e.g. `12.11.72`). That warning is expected; leave `min` at `12`. Raising it to the SDK's full version would stop the app installing on every 12.x device older than the SDK. |
+  | `13.x` | `{ "max": "13" }` — **omit `min`** | `acap-build` *rejects* a `min` below its minimum AXIS OS version as a hard error (`'min' is set to '13', which is below the SDK's minimum AXIS OS version '13.0.114'`), after the compile has succeeded. `"13"` and `"13.0"` both fail. Omitted, `acap-build` fills in that minimum itself, so the packaged manifest reads `"min": "13.0.114"` on SDK 13.0.0 and stays right when the SDK moves. Don't add `--disable-compatible-os-validation` to keep `"13"`: the app would install on firmware the SDK doesn't support. |
+
+  `max` missing, or a `max` that disagrees with the build `VERSION` major (Makefile/Dockerfile), is
+  a frequent cause of install failures — keep the two in sync.
 - **`runMode`** — `once` runs the app a single time when started, which suits a Hello World
   skeleton. Other options: `respawn` (kept running) or `never` (not started automatically).
 
