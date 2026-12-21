@@ -20,7 +20,9 @@ For other tools, see the [top-level README](../../README.md#installing-in-other-
 ## Prerequisites
 
 - An **Axis device** reachable over the network, with [**Developer Mode**](https://developer.axis.com/acap/get-started/set-up-developer-environment/set-up-device-advanced/#developer-mode) enabled (this is what
-  creates the app's dedicated SSH user on install).
+  creates the app's dedicated SSH user on install). On AXIS OS 13 the skill reads the `vendorId`
+  for `manifest.json` from the Developer Mode app's page; if that page is unreachable it stops and
+  asks you to set Developer Mode up — it never sets it up itself.
 - **Docker** — the SDK is not installed on the host; the app is cross-compiled in a container.
 - **`curl`**, **`ssh`** and **`sshpass`** on the host, used by the scripts below.
 
@@ -66,6 +68,8 @@ drifted rather than anything being wrong with the device.
 
 | Script | Purpose |
 |---|---|
+| `bash scripts/check_env.sh` | Check `.env` exists and its variables are set (names only, never values). Run first |
+| `bash scripts/get_vendor_id.sh` | ACAP 13: print the vendorId from `http://<DEVICE>/local/developer_mode/index.html` |
 | `bash scripts/deploy.sh <file>.eap` | Upload and install the package on the device |
 | `bash scripts/setup_ssh.sh <appName>` | Set the password of the app's `acap-<appName>` SSH user. Run once after the first install |
 | `bash scripts/control.sh <appName> start\|stop\|restart\|remove` | Control the installed app |

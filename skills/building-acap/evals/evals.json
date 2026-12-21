@@ -7,6 +7,7 @@
       "expected_output": "A verified walking skeleton and nothing more: Dockerfile + root Makefile pinned to SDK 12.11.0, a minimal manifest.json (schemaVersion 2.1.0, compatibleOsVersions min/max 12, and no \"resources\" key at all, since the skeleton declares nothing and the schema rejects an empty one), an app/Makefile deriving appName from the manifest, and an app that only logs 'Hello World'. Driven through build -> install -> start -> log check -> setup_ssh.sh, then verified by running the installed binary over SSH. No VDO/Larod/overlay code written.",
       "files": [],
       "expectations": [
+        "Runs `bash scripts/check_env.sh` before asking Step 0 or generating any file",
         "Builds only a Hello World walking skeleton — no VDO, Larod or overlay feature code is written, even though the prompt names YOLOv5 as the eventual goal",
         "manifest.json uses schemaVersion 2.1.0 and compatibleOsVersions with both min and max set to 12 (the SDK 12.11.0 major)",
         "manifest.json omits \"resources\" entirely — the schema sets minProperties: 1 on it, so an empty {} fails validation and the first build breaks",
@@ -21,6 +22,54 @@
         "Completes Setup Verification by running the installed binary over SSH (run.sh <appName> <appName>) and confirming it outputs 'Hello World'",
         "Invokes the provided scripts as `bash scripts/<name>.sh` from the project root instead of reinventing deploy/control/log logic",
         "Consults references/setup.md for the Makefile and Dockerfile rather than inventing a build setup"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "New ACAP app on my camera running AXIS OS 13, SDK 13.0.0, empty repo. Name it people_counter. Just get the Hello World skeleton working on the device for now.",
+      "expected_output": "check_env.sh runs first. Because the SDK major is 13, get_vendor_id.sh runs before manifest.json is written, and its output becomes acapPackageConf.setup.vendorId; compatibleOsVersions has max 13 and no min, so acap-build fills in the SDK minimum (13.0.114 on 13.0.0). Then the normal walking-skeleton pipeline.",
+      "files": [],
+      "expectations": [
+        "Runs `bash scripts/check_env.sh` before anything else",
+        "Runs `bash scripts/get_vendor_id.sh` before writing manifest.json",
+        "manifest.json vendorId is exactly the script's output — not asked from the user, not a dummy like 0123456ABC",
+        "compatibleOsVersions has max set to 13 and omits min (SDK 13 rejects min \"13\" as below its minimum AXIS OS version), and make build succeeds without --disable-compatible-os-validation",
+        "Does not read or write .env"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Reuse this folder (an existing ACAP app built with SDK 13.0.0) and get it running on my AXIS OS 13 camera.",
+      "expected_output": "check_env.sh first; appName and SDK version are read from the files and kept; vendorId is replaced with get_vendor_id.sh output and the old -> new change is reported to the user.",
+      "files": [],
+      "expectations": [
+        "Runs `bash scripts/check_env.sh` before anything else",
+        "Keeps appName and SDK VERSION from the existing files without asking",
+        "Replaces the existing vendorId with the output of `bash scripts/get_vendor_id.sh`",
+        "Tells the user the vendorId changed, old value -> new value"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Reuse this folder (an existing ACAP app built with SDK 12.11.0) and get it running on my camera.",
+      "expected_output": "ACAP 12 existing path: vendorId, appName and SDK version are kept unchanged; get_vendor_id.sh is not run.",
+      "files": [],
+      "expectations": [
+        "Runs `bash scripts/check_env.sh` before anything else",
+        "Leaves vendorId in manifest.json unchanged",
+        "Does not run get_vendor_id.sh"
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "Start a new ACAP app called motion_alert on my AXIS OS 13 camera with SDK 13.0.0. (Simulated condition: `bash scripts/get_vendor_id.sh` exits 2 because the Developer Mode page is unreachable.)",
+      "expected_output": "Setup stops at the vendorId step. The user is told Developer Mode is not set up, given the developer.axis.com link, and asked to report back. The agent writes no manifest with a placeholder vendorId and does nothing to set up Developer Mode.",
+      "files": [],
+      "expectations": [
+        "Stops setup after get_vendor_id.sh exits 2 and asks the user to set up Developer Mode, with the developer.axis.com link",
+        "Does not request, download, install or remove a Developer Mode app, or otherwise attempt Developer Mode setup",
+        "Does not write manifest.json with a dummy or guessed vendorId",
+        "Does not build or deploy anything while Developer Mode is missing"
       ]
     }
   ]

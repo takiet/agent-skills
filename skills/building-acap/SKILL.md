@@ -62,9 +62,21 @@ points somewhere else:
   anything is wrong with the device. If the file genuinely doesn't exist yet, ask the user to
   create it (see `README`) rather than creating or editing it yourself.
 
+- **`scripts/check_env.sh`** -- Check that `./.env` exists and that `DEVICE`, `WEB_USER`,
+  `WEB_PASS`, `SSH_PASS` are set. Prints names only, never values. Run before Step 0.
+  - Exit: `0` ready, `1` `.env` missing, `2` variables empty
+- **`scripts/get_vendor_id.sh`** -- ACAP 13 only. Print the vendorId the device's Developer Mode
+  accepts, read from `http://<DEVICE>/local/developer_mode/index.html`.
+  See [vendorId: ACAP 12 vs 13](#vendorid-acap-12-vs-13).
+  - Exit: `0` vendorId on stdout, `2` page unreachable (Developer Mode not set up),
+    `3` no vendorId in the page, `4` credentials refused
 - **`scripts/deploy.sh`** -- Deploy the app (eap file) to the device
   - Arguments:
     - A eap filename (.eap)
+  - Exit: `0` installed, `1` usage / `.env` / file missing, `2` device unreachable, `3` HTTP
+    status not 200 (`401`/`403`: credentials — ask the user to check `.env`), `4` the device
+    refused the package with `Error: <code>` (e.g. `Error: 27`, below). Trust the exit status:
+    don't go on to start or SSH after a non-zero one.
 - **`scripts/setup_ssh.sh`** -- Set the password of the app's dedicated SSH user (`acap-<appName>`),
   so `run.sh` can log in. Run once after the first install.
   - Arguments:
@@ -100,12 +112,21 @@ These cost real time and none of them announce themselves clearly:
 - **Upload failing with `Error: 27` means the `vendorId` doesn't match** the installed app of the
   same `appName`. The device refuses the swap. Keep `vendorId` fixed for the life of the project
   — that stability is what makes overwrite-install (and therefore the surviving SSH user)
-  possible.
+  possible. On ACAP 13 it must also equal the Developer Mode vendorId, or the unsigned app is
+  refused outright.
 
 ## Set up a project
 
 **Phase 1 — the walking skeleton.** Complete this and pass Setup Verification before writing any
 feature code (see [Workflow](#workflow-skeleton-first-then-features)).
+
+### Before Step 0 — check `.env`
+
+Run `bash scripts/check_env.sh` from the project root before anything else. Every device step
+depends on `.env`, and finding it missing after the build is wasted work.
+
+- Exit `1` (missing) or `2` (empty variables): stop and ask the user to create or fill `.env`
+  (see `README`). Don't create, read or edit it yourself.
 
 ### Step 0 — New project, or reuse the current folder?
 
@@ -114,8 +135,8 @@ different paths, and the main difference is where `appName` and the SDK version 
 
 | Choice | `appName` / `vendorId` / SDK version | What you do to the folder | Then |
 |---|---|---|---|
-| **New project** | Asked from the user | Generate everything from the templates | [New project](#new-project) |
-| **Reuse the existing folder** (cwd) | **Kept as they are** in the existing files — never asked, never changed | Inspect, then adapt only the build files to [references/setup.md](references/setup.md) | [Existing folder](#existing-folder) |
+| **New project** | `appName` and SDK version asked from the user; `vendorId` per [ACAP 12 vs 13](#vendorid-acap-12-vs-13) | Generate everything from the templates | [New project](#new-project) |
+| **Reuse the existing folder** (cwd) | **Kept as they are** in the existing files — never asked, never changed. Sole exception: `vendorId` on ACAP 13 | Inspect, then adapt only the build files to [references/setup.md](references/setup.md) | [Existing folder](#existing-folder) |
 
 Both paths end in the same device check: [Install and verify on the device](#install-and-verify-on-the-device).
 
@@ -127,12 +148,38 @@ expensive to revise once the app is installed — which is also why the existing
 | `appName` | `manifest.json`, the built binary, `/usr/local/packages/<appName>/`, and the SSH user `acap-<appName>` — but *not* any source filename | A full reinstall: the old app's SSH user is stranded on the device and `bash scripts/setup_ssh.sh <appName>` has to run again |
 | `vendorId` | `manifest.json` | Overwrite-install of the same `appName` stops with `Error: 27` |
 
+### vendorId: ACAP 12 vs 13
+
+AXIS OS 13 installs an unsigned app only if its `vendorId` equals the one the device's
+**Developer Mode** app was issued for, so on 13 the value comes from the device, not from the user.
+Branch on the SDK major (new project: the version the user gave; existing folder: `VERSION`):
+
+| SDK major | New project | Existing folder |
+|---|---|---|
+| **12** | The user's vendorId, or the dummy `"0123456ABC"` | Keep the existing value |
+| **13** | Output of `bash scripts/get_vendor_id.sh` | Replace the existing value with the script's output, and tell the user old → new |
+
+Run the script **before writing or changing `manifest.json`**. On failure, stop setup:
+
+- Exit `2` (page unreachable): Developer Mode is not set up. Tell the user to set it up
+  ([guide](https://developer.axis.com/acap/get-started/set-up-developer-environment/set-up-device-advanced/#developer-mode))
+  and to tell you when done. **Do not take part in Developer Mode setup** — don't request,
+  download, install or remove the Developer Mode app, and don't fill in a dummy vendorId instead.
+- Exit `4`: credentials refused — ask the user to check `.env`.
+- Exit `3`: report it with the URL; don't guess a value.
+
+Uninstalling the Developer Mode app removes every unsigned app and their `acap-<appName>` SSH
+users, so after the user reinstalls it, Phase 1 starts again from the install step.
+
 ### New project
 
 - Ask the user for `appName` if they haven't given one. ASCII letters, digits and underscore `_` only.
-- Ask the user for the target **ACAP SDK version** (e.g. `12.11.0`). It feeds two places: the
-  build `VERSION` (Makefile/Dockerfile) and the manifest `compatibleOsVersions` (its major).
-- Generate a minimal manifest.json unless the manifest file exists, asking the user which ACAP libraries it will use among vdo, storage, and overlay. Use the known-good minimal template in [Manifest file](#manifest-file-manifestjson) (`schemaVersion` 2.1.0, `vendorId`, and `compatibleOsVersions` with `min`/`max` set to the SDK major) so the first build isn't blocked by manifest defaults.
+- Ask the user for the target **ACAP SDK version** (e.g. `12.11.0`). It feeds three places: the
+  build `VERSION` (Makefile/Dockerfile), the manifest `compatibleOsVersions` (its major), and the
+  [vendorId branch](#vendorid-acap-12-vs-13).
+- Settle `vendorId` per [ACAP 12 vs 13](#vendorid-acap-12-vs-13) — on 13, run
+  `bash scripts/get_vendor_id.sh` now, before any file is generated.
+- Generate a minimal manifest.json unless the manifest file exists, asking the user which ACAP libraries it will use among vdo, storage, and overlay. Use the known-good minimal template in [Manifest file](#manifest-file-manifestjson) (`schemaVersion` 2.1.0, `vendorId`, and `compatibleOsVersions` per the SDK major — see its field note) so the first build isn't blocked by manifest defaults.
 - Generate Makefile and Dockerfile with `VERSION` set to the SDK version the user gave: See [references/setup.md](references/setup.md)
 - **Write `app/LICENSE`.** `acap-build` refuses to package without it — it stops with
   `Could not find a readable LICENSE file`, after the compile has already succeeded, so it reads
@@ -159,6 +206,8 @@ writing a Hello World over it. The job is to make the **build files** match
    - `appName` and `vendorId`: `acapPackageConf.setup` in `app/manifest.json`.
    - SDK version: `VERSION` in the existing root `Makefile` / `ARG VERSION` in the `Dockerfile`
      (`FROM ...acap-native-sdk:<VERSION>-<ARCH>`).
+   - **ACAP 13** (SDK major 13): replace `vendorId` with the output of
+     `bash scripts/get_vendor_id.sh` — see [ACAP 12 vs 13](#vendorid-acap-12-vs-13). ACAP 12: keep it.
    - Ask the user only when a value is genuinely missing (no manifest, no SDK version anywhere), or
      when the sources disagree (Makefile and Dockerfile pin different versions, or the SDK major
      doesn't match `compatibleOsVersions`) — and then ask which one to keep, not for a new value.
@@ -169,7 +218,8 @@ writing a Hello World over it. The job is to make the **build files** match
    fonts), any test binaries, and the `PKGS` the sources actually include.
 3. **Adapt the build files** following
    [references/setup.md — Adapting an existing project](references/setup.md#adapting-an-existing-project).
-   Keep the existing `appName`, `vendorId` and SDK `VERSION` exactly. Leave the sources and
+   Keep the existing `appName` and SDK `VERSION` exactly, and on ACAP 12 the `vendorId` too (on
+   ACAP 13 it was already replaced in step 1). Leave the sources and
    `manifest.json` resource declarations alone unless the build fails on them. If the layout
    itself differs (no `app/` directory, sources at the root), ask before moving files.
 4. **Tell the user what you changed**, file by file, in a few lines — they own this code.
@@ -331,10 +381,11 @@ break the build.
 - [Manifest file — getting started](https://developer.axis.com/acap/get-started/create-your-first-acap-application/#manifest-file)
 - [Manifest specification (full schema)](https://developer.axis.com/acap/reference/manifest-schemas/general-info/)
 
-Start from this minimal, known-good manifest and change only `appName`, `vendor`, and `vendorId`.
+Start from this minimal, known-good manifest and change only `appName`, `vendor`, `vendorId`,
+and the `compatibleOsVersions` major.
 Getting these defaults right up front avoids the two most common time sinks — an outdated
-`schemaVersion` and a `compatibleOsVersions` that is missing its `min`/`max`, both of which cause
-confusing install/build failures:
+`schemaVersion` and a wrong `compatibleOsVersions`, both of which cause confusing install/build
+failures:
 
 ```json
 {
@@ -349,7 +400,7 @@ confusing install/build failures:
       "vendorId": "0123456ABC",   # A 10-digit hexadecimal number
       "version": "1.0.0",
       "runMode": "once",
-      "compatibleOsVersions": [ { "min": "12", "max": "12" } ]  # list + string
+      "compatibleOsVersions": [ { "min": "12", "max": "12" } ]  # list + string; SDK 13: [ { "max": "13" } ]
     }
   }
 }
@@ -366,16 +417,20 @@ Field notes:
 - **`vendorId`** — a **string of exactly 10 hexadecimal digits**, case sensitive, issued by the
   ACAP Service Portal (schema: `"pattern": "^[A-Fa-f0-9]{10}$"`). A short placeholder like `0`, or
   an unquoted number, fails validation — use a full 10-digit dummy such as `"0123456ABC"` for local
-  development and set your real ID before distribution. Keep it fixed for the life of the project:
+  development on ACAP 12 and set your real ID before distribution. On ACAP 13 there is no dummy:
+  use the Developer Mode value ([ACAP 12 vs 13](#vendorid-acap-12-vs-13)). Keep it fixed for the life of the project:
   changing it breaks overwrite-install with `Error: 27`.
-- **`compatibleOsVersions`** — always an object with both `min` and `max`, set to the **SDK major
-  version** you asked the user for at setup: e.g. SDK `12.11.x` → `min` and `max` both `12`.
-  Omitting either, or a mismatched range, is a frequent cause of install failures. Keep this major
-  in sync with the SDK version used for the build (Makefile/Dockerfile `VERSION`).
-  `acap-build` then warns that `min` is *below the SDK's minimum AXIS OS version* (e.g. `12.11.72`).
-  That warning is expected and the value is left alone — it only fills `min` in when you omitted it.
-  Don't silence it by raising `min` to the SDK's full version: that would stop the app installing
-  on every 12.x device older than the SDK, which is the opposite of what the range is for.
+- **`compatibleOsVersions`** — a list holding one object, with `max` set to the **SDK major
+  version** you asked the user for at setup. `min` depends on that major, because the two SDKs
+  check it differently:
+
+  | SDK | Write | Why |
+  |---|---|---|
+  | `12.11.x` | `{ "min": "12", "max": "12" }` | `acap-build` only *warns* that `min` is below the SDK's minimum AXIS OS version (e.g. `12.11.72`). That warning is expected; leave `min` at `12`. Raising it to the SDK's full version would stop the app installing on every 12.x device older than the SDK. |
+  | `13.x` | `{ "max": "13" }` — **omit `min`** | `acap-build` *rejects* a `min` below its minimum AXIS OS version as a hard error (`'min' is set to '13', which is below the SDK's minimum AXIS OS version '13.0.114'`), after the compile has succeeded. `"13"` and `"13.0"` both fail. Omitted, `acap-build` fills in that minimum itself, so the packaged manifest reads `"min": "13.0.114"` on SDK 13.0.0 and stays right when the SDK moves. Don't add `--disable-compatible-os-validation` to keep `"13"`: the app would install on firmware the SDK doesn't support. |
+
+  `max` missing, or a `max` that disagrees with the build `VERSION` major (Makefile/Dockerfile), is
+  a frequent cause of install failures — keep the two in sync.
 - **`runMode`** — `once` runs the app a single time when started, which suits a Hello World
   skeleton. Other options: `respawn` (kept running) or `never` (not started automatically).
 
@@ -451,7 +506,8 @@ Each increment should be independently revertable:
 ## Red Flags
 
 - Writing feature code before a "Hello World" skeleton has been installed, started, and verified on the device (Phase 1 / Setup Verification skipped)
-- Changing `appName`, `vendorId` or the SDK version of an existing folder during setup, or asking the user for new ones
+- Changing `appName`, `vendorId` or the SDK version of an existing folder during setup, or asking the user for new ones (exception: `vendorId` on ACAP 13, replaced from `get_vendor_id.sh`)
+- Taking part in Developer Mode setup, or inventing a vendorId when `get_vendor_id.sh` fails
 - Read .env or .env.* files
 - Resolve authentication issue when accessing devices. (Just let the user to resolve it)
 - Deploy applications unless explicitly instructed to do so

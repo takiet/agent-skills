@@ -8,12 +8,13 @@
   models, labels (`acap-build -a`)
 - [app/Makefile](#appmakefile--compiling-the-application) — compiles the app itself (C and C++)
 - [Adapting an existing project](#adapting-an-existing-project) — bringing a reused folder's build
-  files in line with the above, keeping its `appName`, `vendorId` and SDK version
+  files in line with the above, keeping its `appName` and SDK version, and on ACAP 12 its `vendorId`
 
 ## Makefile for outputting eap files
 
 `VERSION` is the ACAP SDK version you asked the user for at setup; its major must match
-`compatibleOsVersions.min`/`max` in `manifest.json`.
+`compatibleOsVersions.max` in `manifest.json` (and `min` on SDK 12 — on SDK 13 `min` is left out;
+see SKILL.md, *Manifest file*).
 
 > Recipe lines in every Makefile below must be indented with a **TAB**, not spaces. `make` reports
 > a space-indented recipe as `*** missing separator.  Stop.`, which says nothing about indentation
@@ -201,12 +202,12 @@ LDLIBS += $(if $(PKGS),$(shell PKG_CONFIG_PATH=$(PKG_CONFIG_PATH) pkg-config --l
 When the user reuses the current folder instead of starting new, the templates above are the
 **target shape**, not files to paste over what is there. Compare each file with its template and
 change only what differs in a way that matters to the build. Three values come from the existing
-files and are carried over unchanged, whatever the templates say:
+files and are carried over unchanged, whatever the templates say (one ACAP 13 exception):
 
 | Value | Read it from | Write it to |
 |---|---|---|
 | `appName` | `app/manifest.json` → `acapPackageConf.setup.appName` | nowhere — `app/Makefile` derives `PROG` from it |
-| `vendorId` | `app/manifest.json` → `acapPackageConf.setup.vendorId` | nowhere — leave the manifest as is |
+| `vendorId` | `app/manifest.json` → `acapPackageConf.setup.vendorId` | ACAP 12: nowhere — leave it. ACAP 13: replace it with `bash scripts/get_vendor_id.sh` output (SKILL.md, *vendorId: ACAP 12 vs 13*) |
 | SDK version | root `Makefile` `VERSION`, else `Dockerfile` `ARG VERSION` / the `FROM ...:<VERSION>-<ARCH>` tag | `VERSION` in both the root `Makefile` and the `Dockerfile` |
 
 Many existing projects start from an `acap-native-sdk-examples` example, whose Dockerfile builds
@@ -249,8 +250,10 @@ differences to fix.
 
 - **`app/LICENSE`** missing → write one; `acap-build` refuses to package without it.
 - **`manifest.json`**: change it only where it blocks the build — an empty `"resources": {}`,
-  `compatibleOsVersions` without `min`/`max`, or a major that disagrees with the SDK `VERSION`.
-  Never touch `appName` or `vendorId`. A `schemaVersion` of `1.x` is a different schema family,
+  `compatibleOsVersions` without `max`, a major that disagrees with the SDK `VERSION`, or — on SDK
+  13 — a `min` below the SDK's minimum AXIS OS version (remove `min`; `acap-build` fills it in).
+  Tell the user it changed: the app now needs at least that AXIS OS version.
+  Never touch `appName`, nor `vendorId` except the ACAP 13 replacement above. A `schemaVersion` of `1.x` is a different schema family,
   not a typo: tell the user rather than migrating it yourself.
 - **`.env`** is the user's. Don't read, create or move it, even if the existing layout keeps
   device settings somewhere else.
