@@ -18,9 +18,13 @@ read the reference for each API in scope. Never recall an API signature from mem
 
 ## Workflow
 
-1. Ask whether this is a new project or the existing folder is reused (the skill's Step 0).
-   **Existing folder**: keep its appName, vendorId and SDK version; read `manifest.json`, `Makefile` and the sources before editing.
-   **New project**: settle appName, vendorId, SDK version and target arch with the user first.
+1. Run `bash scripts/check_env.sh`, then ask whether this is a new project or the existing folder
+   is reused (the skill's Step 0).
+   **Existing folder**: keep its appName and SDK version; read `manifest.json`, `Makefile` and the sources before editing.
+   **New project**: settle appName, SDK version and target arch with the user first.
+   **vendorId**: ACAP 12 — the user's (new) or the existing one (kept). ACAP 13 — always from
+   `bash scripts/get_vendor_id.sh`, replacing any existing value; if it fails, stop and hand
+   Developer Mode setup to the user.
 2. Follow the skill's two phases: no feature code until the walking skeleton passes Setup
    Verification on the device.
 3. One feature per increment — build → deploy → verify → next. Never start an increment on a red one.
