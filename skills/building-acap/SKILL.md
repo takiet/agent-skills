@@ -214,7 +214,8 @@ writing a Hello World over it. The job is to make the **build files** match
    fonts), any test binaries, and the `PKGS` the sources actually include.
 3. **Adapt the build files** following
    [references/setup.md — Adapting an existing project](references/setup.md#adapting-an-existing-project).
-   Keep the existing `appName`, SDK `VERSION` and (ACAP 12) `vendorId` exactly. Leave the sources and
+   Keep the existing `appName` and SDK `VERSION` exactly, and on ACAP 12 the `vendorId` too (on
+   ACAP 13 it was already replaced in step 1). Leave the sources and
    `manifest.json` resource declarations alone unless the build fails on them. If the layout
    itself differs (no `app/` directory, sources at the root), ask before moving files.
 4. **Tell the user what you changed**, file by file, in a few lines — they own this code.

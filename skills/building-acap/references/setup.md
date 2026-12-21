@@ -8,7 +8,7 @@
   models, labels (`acap-build -a`)
 - [app/Makefile](#appmakefile--compiling-the-application) — compiles the app itself (C and C++)
 - [Adapting an existing project](#adapting-an-existing-project) — bringing a reused folder's build
-  files in line with the above, keeping its `appName`, SDK version and (ACAP 12) `vendorId`
+  files in line with the above, keeping its `appName` and SDK version, and on ACAP 12 its `vendorId`
 
 ## Makefile for outputting eap files
 
